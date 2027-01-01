@@ -68,14 +68,37 @@
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* TV / Classroom Big-Screen Zoom Mode */
+    body.tv-mode #header-inner,
+    body.tv-mode #main-content {
+      max-width: 72rem;
+    }
+    body.tv-mode .code-line {
+      font-size: 1rem;
+      line-height: 1.75;
+    }
+    body.tv-mode .code-ln {
+      font-size: 0.85rem;
+      width: 2.6rem;
+    }
+    body.tv-mode [class*="text-[10px]"],
+    body.tv-mode [class*="text-[11px]"] {
+      font-size: 0.78rem !important;
+      line-height: 1.45 !important;
+    }
+    body.tv-mode #modal-cheatsheet > div,
+    body.tv-mode #modal-guide > div {
+      max-width: 56rem;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
 
   <!-- Sticky Compact Header (Split-screen Friendly) -->
   <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
-    <div class="max-w-3xl mx-auto px-3 sm:px-5 py-2.5">
-      <div class="flex items-center justify-between gap-2">
+    <div id="header-inner" class="max-w-3xl mx-auto px-3 sm:px-5 py-2.5 transition-all duration-200">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
           <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold shrink-0 shadow-sm">
             <i data-lucide="terminal" class="w-4 h-4"></i>
@@ -86,7 +109,22 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+          <!-- TV Zoom & Big-Screen Controls -->
+          <div class="inline-flex items-center rounded-lg border border-indigo-200 bg-indigo-50/70 p-0.5" role="group" aria-label="TV 화면 확대 조절">
+            <button id="btn-tv-mode" type="button" title="TV 수업용 큰 화면 모드로 한 번에 전환" class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-bold text-indigo-800 hover:bg-indigo-100 transition">
+              <i data-lucide="tv" class="w-3.5 h-3.5"></i>
+              <span id="tv-mode-label">TV 확대</span>
+            </button>
+            <span class="w-px h-4 bg-indigo-200 mx-0.5"></span>
+            <button id="btn-zoom-out" type="button" title="글자 작게 (-)" aria-label="화면 축소" class="px-1.5 py-1 rounded-md text-xs font-extrabold text-slate-700 hover:bg-white transition">A-</button>
+            <button id="btn-zoom-reset" type="button" title="100% 기본 크기로 초기화 (0)" class="px-1.5 py-1 rounded-md text-[11px] font-bold text-indigo-700 hover:bg-white tabular-nums min-w-[2.75rem] text-center transition">100%</button>
+            <button id="btn-zoom-in" type="button" title="글자 크게 (+)" aria-label="화면 확대" class="px-1.5 py-1 rounded-md text-xs font-extrabold text-slate-700 hover:bg-white transition">A+</button>
+            <button id="btn-fullscreen" type="button" title="TV 전체화면 전환" aria-label="전체화면 전환" class="p-1 rounded-md text-slate-600 hover:bg-white hover:text-indigo-700 transition">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+
           <button id="btn-cheatsheet" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition">
             <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
             <span>치트시트</span>
@@ -95,7 +133,6 @@
             <i data-lucide="compass" class="w-3.5 h-3.5"></i>
             <span class="hidden sm:inline">학습 가이드</span>
           </button>
-
         </div>
       </div>
 
@@ -116,7 +153,7 @@
   </header>
 
   <!-- Main Content -->
-  <main class="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-5 py-5 pb-16">
+  <main id="main-content" class="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-5 py-5 pb-16 transition-all duration-200">
     <!-- Split-Screen Quick Tip Banner (Dismissible) -->
     <div id="split-tip-banner" class="mb-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white p-3.5 shadow-sm flex items-start justify-between gap-3">
       <div class="flex items-start gap-2.5">
@@ -3626,11 +3663,125 @@
     });
 
     // =========================================================================
+    // 10.5 TV BIG-SCREEN & ZOOM CONTROLS
+    // =========================================================================
+    const TV_STORAGE_KEY = 'python_study_lab_tv_v1';
+    const ZOOM_STEPS = [100, 115, 130, 145, 160, 180, 200];
+    let tvConfig = { zoom: 100, tvMode: false };
+    try {
+      const savedTv = JSON.parse(localStorage.getItem(TV_STORAGE_KEY) || 'null');
+      if (savedTv && typeof savedTv.zoom === 'number') {
+        tvConfig.zoom = Math.min(200, Math.max(100, savedTv.zoom));
+        tvConfig.tvMode = !!savedTv.tvMode;
+      }
+    } catch (_) {}
+
+    function saveTvConfig() {
+      try { localStorage.setItem(TV_STORAGE_KEY, JSON.stringify(tvConfig)); } catch (_) {}
+    }
+
+    function applyTvDisplay() {
+      // Scale root font-size (rem) so all text, code, tables, and buttons stay sharp on TV
+      document.documentElement.style.fontSize = (16 * tvConfig.zoom / 100) + 'px';
+      document.body.classList.toggle('tv-mode', tvConfig.tvMode || tvConfig.zoom >= 130);
+
+      const zoomLabel = document.getElementById('btn-zoom-reset');
+      const tvBtn = document.getElementById('btn-tv-mode');
+      const tvLabel = document.getElementById('tv-mode-label');
+      if (zoomLabel) zoomLabel.textContent = `${tvConfig.zoom}%`;
+      if (tvBtn && tvLabel) {
+        if (tvConfig.tvMode) {
+          tvBtn.classList.add('bg-indigo-600', 'text-white', 'hover:bg-indigo-700');
+          tvBtn.classList.remove('text-indigo-800', 'hover:bg-indigo-100');
+          tvLabel.textContent = 'TV 확대 중';
+        } else {
+          tvBtn.classList.remove('bg-indigo-600', 'text-white', 'hover:bg-indigo-700');
+          tvBtn.classList.add('text-indigo-800', 'hover:bg-indigo-100');
+          tvLabel.textContent = 'TV 확대';
+        }
+      }
+    }
+
+    document.getElementById('btn-tv-mode').addEventListener('click', () => {
+      if (!tvConfig.tvMode) {
+        tvConfig.tvMode = true;
+        if (tvConfig.zoom < 145) tvConfig.zoom = 145;
+        showToast('📺 TV 수업 확대 모드(145%)가 켜졌어요! A+ / A- 로 더 키울 수 있어요.');
+      } else {
+        tvConfig.tvMode = false;
+        tvConfig.zoom = 100;
+        showToast('기본 분할 화면 크기(100%)로 돌아왔어요.');
+      }
+      saveTvConfig();
+      applyTvDisplay();
+    });
+
+    document.getElementById('btn-zoom-in').addEventListener('click', () => {
+      const next = ZOOM_STEPS.find(z => z > tvConfig.zoom);
+      if (next) {
+        tvConfig.zoom = next;
+        if (tvConfig.zoom >= 130) tvConfig.tvMode = true;
+        saveTvConfig();
+        applyTvDisplay();
+        showToast(`화면 크기 ${tvConfig.zoom}%`);
+      } else {
+        showToast('이미 최대 크기(200%)예요!');
+      }
+    });
+
+    document.getElementById('btn-zoom-out').addEventListener('click', () => {
+      const prev = [...ZOOM_STEPS].reverse().find(z => z < tvConfig.zoom);
+      if (prev) {
+        tvConfig.zoom = prev;
+        if (tvConfig.zoom === 100) tvConfig.tvMode = false;
+        saveTvConfig();
+        applyTvDisplay();
+        showToast(`화면 크기 ${tvConfig.zoom}%`);
+      } else {
+        showToast('이미 기본 크기(100%)예요!');
+      }
+    });
+
+    document.getElementById('btn-zoom-reset').addEventListener('click', () => {
+      tvConfig.zoom = 100;
+      tvConfig.tvMode = false;
+      saveTvConfig();
+      applyTvDisplay();
+      showToast('화면 크기를 100%로 초기화했어요.');
+    });
+
+    document.getElementById('btn-fullscreen').addEventListener('click', async () => {
+      try {
+        if (!document.fullscreenElement) {
+          await document.documentElement.requestFullscreen();
+        } else {
+          await document.exitFullscreen();
+        }
+      } catch (_) {
+        showToast('브라우저에서 F11 키를 누르면 TV 전체화면으로 볼 수 있어요!');
+      }
+    });
+
+    // Keyboard shortcuts for quick TV zoom (+ / - / 0) when not typing in inputs
+    document.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === '+' || e.key === '=') {
+        document.getElementById('btn-zoom-in').click();
+      } else if (e.key === '-') {
+        document.getElementById('btn-zoom-out').click();
+      } else if (e.key === '0' && tvConfig.zoom !== 100) {
+        document.getElementById('btn-zoom-reset').click();
+      }
+    });
+
+    // =========================================================================
     // 11. INITIALIZE
     // =========================================================================
     if (state.dismissedTip) {
       document.getElementById('split-tip-banner').classList.add('hidden');
     }
+    applyTvDisplay();
     renderHeaderProgress();
     renderCurrentLesson();
   </script>
